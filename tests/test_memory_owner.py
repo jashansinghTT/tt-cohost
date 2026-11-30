@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Tenstorrent USA, Inc.
 
-"""Memory per member, when ttnn accounts memory per owner (ttnn.memory_owner / get_memory_usage_by_owner)."""
+"""Memory per member, when ttnn accounts memory per owner (ttnn.experimental_memory_owner /
+experimental_get_memory_usage_by_owner)."""
 
 import contextlib
 import json
@@ -19,12 +20,12 @@ from tt_cohost.device import Device
 
 @pytest.fixture
 def ttnn_owners(monkeypatch):
-    """A fake ttnn whose memory_owner scope is thread-local, like the real one."""
+    """A fake ttnn whose experimental_memory_owner scope is thread-local, like the real one."""
     local = threading.local()
     usage = []
 
     @contextlib.contextmanager
-    def memory_owner(name):
+    def experimental_memory_owner(name):
         prev = getattr(local, "owner", "")
         local.owner = name
         try:
@@ -33,9 +34,9 @@ def ttnn_owners(monkeypatch):
             local.owner = prev
 
     ttnn = types.ModuleType("ttnn")
-    ttnn.memory_owner = memory_owner
-    ttnn.current_memory_owner = lambda: getattr(local, "owner", "")
-    ttnn.get_memory_usage_by_owner = lambda mesh: list(usage)
+    ttnn.experimental_memory_owner = experimental_memory_owner
+    ttnn.experimental_current_memory_owner = lambda: getattr(local, "owner", "")
+    ttnn.experimental_get_memory_usage_by_owner = lambda mesh: list(usage)
     monkeypatch.setitem(sys.modules, "ttnn", ttnn)
     return types.SimpleNamespace(ttnn=ttnn, usage=usage)
 
@@ -47,12 +48,12 @@ def _entry(owner, kind, total, per_bank):
 
 def test_each_piece_of_device_work_runs_as_its_member_and_nested_host_work_as_the_host(ttnn_owners):
     dev = Device()
-    dev.scope = ttnn_owners.ttnn.memory_owner
-    seen = dev.run("gptoss", lambda: (ttnn_owners.ttnn.current_memory_owner(),
-                                      dev.run("host", ttnn_owners.ttnn.current_memory_owner),
-                                      ttnn_owners.ttnn.current_memory_owner()))
+    dev.scope = ttnn_owners.ttnn.experimental_memory_owner
+    seen = dev.run("gptoss", lambda: (ttnn_owners.ttnn.experimental_current_memory_owner(),
+                                      dev.run("host", ttnn_owners.ttnn.experimental_current_memory_owner),
+                                      ttnn_owners.ttnn.experimental_current_memory_owner()))
     assert seen == ("gptoss", "host", "gptoss")
-    assert dev.run("llama8b", ttnn_owners.ttnn.current_memory_owner) == "llama8b"
+    assert dev.run("llama8b", ttnn_owners.ttnn.experimental_current_memory_owner) == "llama8b"
 
 
 def test_the_host_records_the_l1_each_member_holds_itself(ttnn_owners, monkeypatch):
@@ -61,7 +62,7 @@ def test_the_host_records_the_l1_each_member_holds_itself(ttnn_owners, monkeypat
     host = hostmod.Host(cfg)
     host.mesh = object()
     host.track_owners()
-    assert host.device.scope is ttnn_owners.ttnn.memory_owner
+    assert host.device.scope is ttnn_owners.ttnn.experimental_memory_owner
     monkeypatch.setattr(host, "dram_gb_per_chip", lambda: 1.0)
     monkeypatch.setattr(host, "l1_kib_per_core", lambda: 380.8)
     ttnn_owners.usage[:] = [_entry("gptoss", "L1", 370 * 1024 * 140, 370 * 1024),

@@ -306,8 +306,8 @@ class Host:
             import ttnn
         except ImportError:
             return
-        if hasattr(ttnn, "memory_owner") and hasattr(ttnn, "get_memory_usage_by_owner"):
-            self.device.scope = ttnn.memory_owner
+        if hasattr(ttnn, "experimental_memory_owner") and hasattr(ttnn, "experimental_get_memory_usage_by_owner"):
+            self.device.scope = ttnn.experimental_memory_owner
             log.info("cohost: ttnn accounts memory per owner; each member's buffers are attributed to it")
 
     def memory_by_owner(self) -> Optional[Dict[str, Dict[str, float]]]:
@@ -316,10 +316,10 @@ class Host:
             import ttnn
         except ImportError:
             return None
-        if self.mesh is None or not hasattr(ttnn, "get_memory_usage_by_owner"):
+        if self.mesh is None or not hasattr(ttnn, "experimental_get_memory_usage_by_owner"):
             return None
         out: Dict[str, Dict[str, float]] = {}
-        for e in ttnn.get_memory_usage_by_owner(self.mesh):
+        for e in ttnn.experimental_get_memory_usage_by_owner(self.mesh):
             kind = str(e.buffer_type).split(".")[-1]
             if kind == "L1":
                 out.setdefault(e.owner, {})["l1_kib_per_core"] = round(e.bytes_per_bank / 1024, 1)

@@ -33,7 +33,8 @@ class Device:
         self._waiting: collections.deque = collections.deque()
         self._jobs: "queue.Queue[tuple[Optional[Callable[[], Any]], Optional[Future]]]" = queue.Queue()
         #: Optional ``scope(who)`` context manager every piece of device work runs in, on the device thread (the
-        #: host sets ttnn.memory_owner here, so the buffers a member's work allocates are attributed to it).
+        #: host sets ttnn.experimental_memory_owner here, so the buffers a member's work allocates are attributed
+        #: to it).
         self.scope: Optional[Callable[[str], Any]] = None
         if own_thread:
             self._thread = threading.Thread(target=self.loop, name="tt-cohost-device", daemon=True)
